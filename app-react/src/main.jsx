@@ -57,7 +57,7 @@ function Root() {
   // PROTOTYPE: '#kir22-groups' with an extended representative comparison (rigid regions and
   // relative placement, from ICARUS2). Same data, clustering and representatives; only what the
   // comparison shows differs. Kir2.2 only: the precomputed files exist for no other complex.
-  if (route === '#kir22-motions') return <><BackLink /><StructuralGroupsApp ComparisonView={MotionComparison} config={{
+  if (route === '#kir22-motions') return <><BackLink /><StructuralGroupsApp key="kir22-motions" ComparisonView={MotionComparison} config={{
     basePath: 'kir22-similarity', complexId: 'PDB-CPX-119152',
     title: 'Kir2.2 potassium channel',
     organism: 'Gallus gallus',
