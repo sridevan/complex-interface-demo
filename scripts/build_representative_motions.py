@@ -19,10 +19,6 @@ alignment slips beside the disordered gap (1 to 3 per chain).
 A region is EXCLUDED when, carried by region I, it lies on the same residues of a neighbouring chain
 instead of its own: the chain label differs, not the position. No motion is written for it.
 
-DERIVED regions. Where ICARUS2 finds a single region, the regions of the pair with the most reliable
-ones (3spg_1 / 3jyc_1) are applied by residue number, so the same two parts can be measured in every
-comparison. They are that pair's result, not an independent definition, and are not written for it.
-
 NAMES. Regions are numbered. A Pfam domain (PDBe SIFTS mapping, cached in pfam_domains.json; refresh
 with --refresh-domains) is attached only when at least 90% of the region lies in Pfam domains. Each
 domain is then given as "X domain" if the region covers at least 90% of its annotated range, else as
@@ -36,6 +32,7 @@ import numpy as np
 CX = "PDB-CPX-119152"
 PAIRS = [("3spg_1", "3spc_1"), ("3spg_1", "3jyc_1"), ("3spc_1", "3jyc_1")]
 GROUP = {"3spg_1": 1, "3spc_1": 2, "3jyc_1": 3}
+UNIPROT = "F1NHE9"   # chicken Kir2.2; author numbers equal UniProt numbers in all three files (SIFTS: 37-372 on 37-372)
 ROMAN = ["I", "II", "III", "IV", "V", "VI"]
 NAMED = 0.9         # share of the region in domains, and of a domain in the region, to use its name
 SLIVER = 0.1        # a domain holding less of the region than this is not mentioned
@@ -184,19 +181,8 @@ def main():
         return dict(blob=blob, doc=doc, cm=cm, fit=fit, member=member, slips=slips, good=good, bad=bad, autos=autos)
 
     found = {pq: regions(*pq) for pq in PAIRS}
-    most = max(len(v["autos"]) for v in found.values())
-    donor, = [pq for pq, v in found.items() if len(v["autos"]) == most]      # must be unambiguous
-    ranges = []
-    for i, keys in found[donor]["autos"]:
-        per = {c: sorted({int(r) for k, r in keys if k == c}) for c, _ in keys}
-        assert len(per) == 4 and len({tuple(v) for v in per.values()}) == 1  # same residues in every chain
-        ranges.append((i, set(next(iter(per.values())))))
-
     for p, q in PAIRS:
         blob, doc, cm, fit, member, slips, good, bad, autos = found[(p, q)].values()
-        A, B = X[p], X[q]
-        derived = None if (p, q) == donor else [
-            (i, [k for k in A if int(k[1]) in rs and (cm[k[0]], k[1]) in B]) for i, rs in ranges]
         # overlay fit over every residue pair US-align's one-body alignment would use, excluded ones aside
         K = [k for g, _, _ in good for k in member[g]]
         P, Q = fit(K)
@@ -243,15 +229,16 @@ def main():
                         return [nm, end + 1, min(x for x in nums if x > end) - 1]
             ex = [(o, n, segments(member[g] if fwd else [(cm[c], r) for c, r in member[g]], order, m)) for g, o, n in bad]
             rec = dict(
-                schema="representative-motion/0.2", complex_id=CX,
+                schema="representative-motion/0.4", complex_id=CX,
                 comparison=dict(coloured=mob, neutral=fix, groups=[GROUP[mob], GROUP[fix]]),
                 provenance=dict(program="ICARUS2", version=doc["icarus"], commit="8fa62446", source=f"{p}__{q}/out.json",
                                 source_sha256=hashlib.sha256(blob).hexdigest(), residues="ICARUS2 region membership",
                                 fits="CA least squares on the shipped files, in the page's chain pairing",
                                 script="scripts/build_representative_motions.py", slipped_pairs_omitted=slips),
                 stored_rmsd=hm["rmsd"]["matrix"][ij[0]][ij[1]], overlay=overlay, chain_pairs=m,
+                numbering=dict(source="UniProt", accession=UNIPROT),
                 domains=dict(source=pfam["source"], threshold=NAMED),
-                automatic=block(autos), derived=derived and dict(block(derived), source_pair=list(donor)),
+                **block(autos),
                 excluded=[dict(reason="chain-labelling", own=round(o, 1), neighbour=round(n, 1), gap=gap(sg[0]), segments=sg)
                           for o, n, sg in ex])
             path = os.path.join(out, f"{mob}__{fix}.json")
@@ -259,12 +246,8 @@ def main():
                 json.dump(rec, fh, separators=(",", ":"))
             print(os.path.basename(path), os.path.getsize(path), "bytes | stored", rec["stored_rmsd"], "overlay", overlay, "slips", slips,
                   "| excluded", [(e["own"], e["neighbour"]) for e in rec["excluded"]])
-            for nm in ("automatic", "derived"):
-                b = rec[nm]
-                if not b:
-                    continue
-                print("   ", nm, [(r["id"], r["name"], [(d["of_region"], d["of_domain"]) for d in r["domains"]], r["n"], r["rmsd"], r["rmsd_overlay"], r["segments"][:3 if len(r["segments"]) > 4 else 1]) for r in b["regions"]],
-                      {k: (v["turn"], v["axial"], v["shift"], v["axis_to_fourfold"]) for k, v in b["motions"].items()}, b["separation"])
+            print("   ", [(r["id"], r["name"], [(d["of_region"], d["of_domain"]) for d in r["domains"]], r["n"], r["rmsd"], r["rmsd_overlay"], r["segments"][:3 if len(r["segments"]) > 4 else 1]) for r in rec["regions"]],
+                  {k: (v["turn"], v["axial"], v["shift"], v["axis_to_fourfold"]) for k, v in rec["motions"].items()}, rec["separation"])
 
 
 if __name__ == "__main__":

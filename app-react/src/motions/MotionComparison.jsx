@@ -14,10 +14,9 @@ import './motions.css'
 // Regions are numbered, never named after a function: coordinates cannot say what a region is. A Pfam
 // domain is attached beside the number when the data script finds enough overlap (see name_region).
 //
-// Regions found for the pair, and those carried over from another pair, never share a colour or a view. None is a
-// structural-group colour. Checked with the dataviz validator on white, all pairs: blue/amber and
-// teal/violet both clear the colour-vision floor; amber is under 3:1, so every use is labelled.
-const COLORS = { automatic: ['#0072B2', '#E69F00'], derived: ['#00806A', '#7A4FB5'] }
+// Neither is a structural-group colour. Checked with the dataviz validator on white: the pair clears the
+// colour-vision floor; amber is under 3:1, so every use is labelled.
+const COLORS = ['#0072B2', '#E69F00']
 const NEUTRAL = '#c3c9d0'         // the other structure
 const UNASSIGNED = '#6b7480'      // residues of the coloured structure outside every region
 const MIN_TURN = 5                // degrees; below this the turn is "<5°" and no axis is drawn
@@ -69,7 +68,6 @@ export default function MotionComparison({ basePath, selected, other, others, co
   const [loaded, setLoaded] = useState(null)       // the last complete pair; kept while the next loads
   const [error, setError] = useState(null)
   const [wanted, setWanted] = useState('global')   // the view asked for; a pair may not offer it
-  const [wantedSource, setSource] = useState('automatic')   // or 'derived'
   const [held, setHeld] = useState(null)
   const [pinned, setPinned] = useState(null)
   const [hovered, setHovered] = useState(null)
@@ -88,23 +86,20 @@ export default function MotionComparison({ basePath, selected, other, others, co
       .catch((e) => { if (!off) setError(String(e)) })
     return () => { off = true }
   }, [a, b, basePath, orientBy])
-  useEffect(() => { setPinned(null); setHovered(null); setIsolated(null); setHeld(null) }, [a, b, wantedSource])
+  useEffect(() => { setPinned(null); setHovered(null); setIsolated(null); setHeld(null) }, [a, b])
 
   const ready = loaded && loaded.a === a && loaded.b === b
   const motion = ready && !loaded.motion.failed ? loaded.motion : null
-  const source = motion?.derived ? wantedSource : 'automatic'
-  const donor = motion?.derived?.source_pair.join(' / ')
-  const block = motion ? motion[source] : null
-  const excluded = motion && source === 'automatic' ? motion.excluded : []
-  const canPlace = !!block && Object.keys(block.motions).length > 0
+  const excluded = motion ? motion.excluded : []
+  const canPlace = !!motion && motion.regions.length > 1   // nothing to place against a single region
   const view = !motion ? 'global' : wanted === 'placement' && !canPlace ? 'regions' : wanted
-  const regions = block ? block.regions.map((r, i) => ({ ...r, color: COLORS[source][i] || UNASSIGNED })) : []
+  const regions = motion ? motion.regions.map((r, i) => ({ ...r, color: COLORS[i] || UNASSIGNED })) : []
   const hold = view === 'placement' ? regions.find((r) => r.id === held) || regions[0] : null
-  const member = useMemo(() => (block ? membership(block, excluded, loaded.sa) : null), [block, loaded])   // eslint-disable-line
+  const member = useMemo(() => (motion ? membership(motion, excluded, loaded.sa) : null), [motion, loaded])   // eslint-disable-line
 
   // --- what is drawn ------------------------------------------------------------------------------
   const colorOf = Object.fromEntries(regions.map((r) => [r.id, r.color]))
-  const paintKey = [a, b, view, source, view === 'global' ? '' : `${lit}|${isolated}`,
+  const paintKey = [a, b, view, view === 'global' ? '' : `${lit}|${isolated}`,
                     ...comparison.entries.map((e) => e.color)].join(':')
   const paintColoured = (key) => {
     if (view === 'global') return comparison.entries[0].color
@@ -120,7 +115,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
     return lit && id !== lit ? mix(NEUTRAL) : NEUTRAL
   }
   const compared = hold ? regions.filter((r) => r.id !== hold.id)
-    .map((r) => ({ ...r, m: block.motions[`${hold.id}>${r.id}`] })) : []
+    .map((r) => ({ ...r, m: motion.motions[`${hold.id}>${r.id}`] })) : []
   const anyAxis = compared.some((r) => r.m.turn >= MIN_TURN)
   const shapes = compared.filter((r) => !isolated || isolated === r.id).flatMap((r) => {
     const { m } = r, out = []
@@ -162,7 +157,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
   )
 
   const nChains = ready ? Object.keys(loaded.sa.chains).length : 0
-  const one = source === 'automatic' && regions.length === 1
+  const one = regions.length === 1
 
   return (
     <>
@@ -203,14 +198,10 @@ export default function MotionComparison({ basePath, selected, other, others, co
             </span>
           </div>
           <div className="mo-tabs" role="tablist" aria-label="Comparison view">
-            {VIEWS.map(([k, label]) => {
-              const off = k !== 'global' && (!motion || (k === 'placement' && !canPlace))
-              return (
-                <button key={k} type="button" role="tab" aria-selected={view === k} disabled={off}
-                        title={off && motion ? 'Needs at least two rigid regions. Regions from another pair can be used instead.' : undefined}
-                        onClick={() => setWanted(k)}>{label}</button>
-              )
-            })}
+            {VIEWS.filter(([k]) => k !== 'placement' || canPlace).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} disabled={k !== 'global' && !motion}
+                      onClick={() => setWanted(k)}>{label}</button>
+            ))}
           </div>
           {hold && (
             <div className="mo-controls">
@@ -257,26 +248,18 @@ export default function MotionComparison({ basePath, selected, other, others, co
           <div className="mo-head">
             <h2>{view === 'regions' ? 'Rigid regions' : 'Relative placement'}{' '}
               <Hint text={T.region} width={300} /></h2>
-            {motion.derived && <span className="mo-seg" role="radiogroup" aria-label="Regions shown">
-              {[['automatic', 'Found for this pair'], ['derived', `Regions from ${donor}`]].map(([k, l]) => (
-                <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => setSource(k)}>{l}</button>
-              ))}
-            </span>}
           </div>
-          {source === 'derived' && (
-            <p className="note">The regions ICARUS2 found between {donor}, applied to this pair by residue number. For this pair itself it found one region.</p>
-          )}
           {one && (
-            <p className="mo-msg">One rigid region was identified. Smaller structural rearrangements may still be present.{' '}
-              <button type="button" className="cs-linkbtn" onClick={() => { setSource('derived'); setWanted('placement') }}>
-                Compare the regions from {donor}</button></p>
+            <p className="mo-msg">One rigid region: a single superposition fits this pair well enough that ICARUS2 did not
+              split it. Smaller structural differences may still be present.</p>
           )}
           <div className="mo-cols">
             <div className="mo-scroll">
               {view === 'regions' ? (
                 <table className="cs-tbl mo-tbl">
                   <thead><tr>
-                    <th>Region</th><th>Chains</th><th>Residues</th>
+                    <th>Region</th><th>Chains</th>
+                    <th>UniProt<br />residues <Hint text={`Residue numbers follow UniProt ${motion.numbering.accession}. In these structures the PDB author numbers are the same.`} /></th>
                     <th className="num">Number</th>
                     <th className="num">RMSD in overlay <Hint text={T.overlay} /></th>
                     <th className="num">RMSD fitted alone <Hint text={T.alone} /></th><th />
@@ -328,12 +311,12 @@ export default function MotionComparison({ basePath, selected, other, others, co
                   </tbody>
                 </table>
               )}
-              {view === 'placement' && block.separation && (
+              {view === 'placement' && motion.separation && (
                 <p className="mo-fact">
                   With {nm(hold)} superposed, the centre of {nm(compared[0])} is {A(compared[0].m.shift)} apart
                   in the two structures{compared[0].m.axis_to_fourfold < 1 && compared[0].m.shift - compared[0].m.axial < 0.1
-                    ? ', along the four-fold axis' : ''}. The two region centres are {A(block.separation[0])} apart
-                  in {a} and {A(block.separation[1])} in {b}.
+                    ? ', along the four-fold axis' : ''}. The two region centres are {A(motion.separation[0])} apart
+                  in {a} and {A(motion.separation[1])} in {b}.
                 </p>
               )}
               {excluded.map((e, i) => (
@@ -346,10 +329,10 @@ export default function MotionComparison({ basePath, selected, other, others, co
                 </p>
               ))}
             </div>
-            <Tracks structure={loaded.sa} partner={loaded.sb} chainPairs={motion.chain_pairs} member={member} regions={regions} nm={nm}
+            <Tracks accession={motion.numbering.accession} structure={loaded.sa} partner={loaded.sb} chainPairs={motion.chain_pairs} member={member} regions={regions} nm={nm}
                     lit={lit} onHover={setHovered} onPick={(id) => setPinned(pinned === id ? null : id)} />
           </div>
-          <p className="mo-src">Regions: ICARUS2 v{motion.provenance.version}{source === 'derived' && `, from ${donor}`}. Domain names: Pfam.
+          <p className="mo-src">Regions: ICARUS2 v{motion.provenance.version}. Domain names: Pfam.
             Fits: Cα least squares on the structures shown.</p>
         </div>
       )}
@@ -359,7 +342,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
 
 // One bar per chain of the coloured structure. Positions are residue numbers, so an unmodelled
 // stretch is a real gap in the bar, distinct from a modelled residue that belongs to no region.
-function Tracks({ structure, partner, chainPairs, member, regions, nm, lit, onHover, onPick }) {
+function Tracks({ accession, structure, partner, chainPairs, member, regions, nm, lit, onHover, onPick }) {
   const chains = Object.entries(structure.chains)
   const num = (k) => parseInt(k, 10)
   const all = chains.flatMap(([, ks]) => ks.map(num))
@@ -398,7 +381,8 @@ function Tracks({ structure, partner, chainPairs, member, regions, nm, lit, onHo
         </div>
       ))}
       <div className="mo-track mo-scale"><span /><div><span>{lo}</span><span>{hi}</span></div></div>
-      <p className="mo-key"><i style={{ background: UNASSIGNED }} />not in a region <i className="gap" />not modelled</p>
+      <p className="mo-key"><i style={{ background: UNASSIGNED }} />not in a region <i className="gap" />not modelled
+        <span> · UniProt {accession} numbering</span></p>
     </div>
   )
 }
