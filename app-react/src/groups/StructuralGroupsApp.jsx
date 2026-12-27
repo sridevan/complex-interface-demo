@@ -135,8 +135,10 @@ function Measured({ onSize, children }) {
   return <div ref={ref}>{children}</div>
 }
 
-export default function StructuralGroupsApp({ config }) {
-  const { basePath, complexId, title, organism, grouping, similarityHash } = config
+// `ComparisonView`, optional: a component that takes over the viewer card while two representatives
+// are compared (the #kir22-motions prototype). Without it the page is exactly as before.
+export default function StructuralGroupsApp({ config, ComparisonView = null }) {
+  const { basePath, complexId, title, organism, grouping, similarityHash, originalHash } = config
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   // ONE selection for the whole page, and it is always a structural group: the table, the chips
@@ -251,11 +253,14 @@ export default function StructuralGroupsApp({ config }) {
   // A lone structure, whether the representative of a large group or the one member of a
   // singleton, wears the group's colour: for a singleton that is the grey every chip gives it.
   const overlay = sel.members.length > 1 && sel.members.length <= OVERLAY_MAX
-  const entries = comparison ? comparison.entries
-    : overlay
-      ? [sel.representative, ...sel.members.filter((m) => m !== sel.representative)]
-          .map((id, i) => ({ assembly_id: id, color: SERIES[i] }))
-      : [{ assembly_id: sel.representative, color: sel.color }]
+  const groupEntries = overlay
+    ? [sel.representative, ...sel.members.filter((m) => m !== sel.representative)]
+        .map((id, i) => ({ assembly_id: id, color: SERIES[i] }))
+    : [{ assembly_id: sel.representative, color: sel.color }]
+  const entries = comparison ? comparison.entries : groupEntries
+  // With a ComparisonView the ordinary viewer card stays mounted but hidden, still holding the
+  // group, so that leaving the comparison returns to it without a second WebGL context.
+  const custom = !!(comparison && ComparisonView)
   const colours = Object.fromEntries(entries.map((e) => [e.assembly_id, e.color]))
 
   // --- table ------------------------------------------------------------------------------------
@@ -356,6 +361,7 @@ export default function StructuralGroupsApp({ config }) {
       <p className="sg-intro">
         Structural groups <Hint text={GROUP_NOTE} width={300} />
         {similarityHash && <> · <a href={similarityHash}>current similarity view</a></>}
+        {originalHash && <> · <a href={originalHash}>original structural groups view</a></>}
       </p>
 
       <div className="cs-row1">
@@ -515,8 +521,16 @@ export default function StructuralGroupsApp({ config }) {
           )}
         </div>
 
-        <div className="card cs-viewer">
-          {comparison ? (
+        {custom && (
+          <ComparisonView basePath={basePath} selected={sel} other={other} others={others}
+                          comparison={comparison}
+                          orientBy={groups[0].representative}
+                          onWith={setCompareWith}
+                          onSwap={() => { setSelectedId(other.id); setCompareWith(sel.id) }}
+                          onExit={() => selectGroup(sel.id)} />
+        )}
+        <div className="card cs-viewer" style={custom ? { display: 'none' } : undefined}>
+          {comparison && !custom ? (
             <>
               <h2>Representative comparison {helpHint(COMPARE_HELP)}</h2>
               <p className="note">{sel.label} vs {other.name}</p>
@@ -535,7 +549,7 @@ export default function StructuralGroupsApp({ config }) {
             </>
           )}
           <div className="sg-viewer-extras" ref={extrasRef}>
-            {comparison ? (
+            {comparison && !custom ? (
               <ComparePanel selected={sel} other={other} comparison={comparison}
                             onExit={() => selectGroup(sel.id)} />
             ) : other && (
@@ -544,7 +558,7 @@ export default function StructuralGroupsApp({ config }) {
                               onCompare={() => { setCompareWith(other.id); setComparing(true) }} />
             )}
           </div>
-          <SuperpositionViewer basePath={basePath} entries={entries}
+          <SuperpositionViewer basePath={basePath} entries={custom ? groupEntries : entries}
                                height={Math.max(320, panelSize - extrasH)} />
         </div>
 

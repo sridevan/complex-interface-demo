@@ -119,3 +119,11 @@ if (existsSync(pagesSrc)) {
     console.log(`synced standalone page pages/${d.name}/ into public/${d.name}/`)
   }
 }
+
+// Representative comparisons with rigid regions (scripts/build_representative_motions.py): one small
+// JSON per ordered pair, fetched when that pair is compared. Coordinates are the similarity page's.
+const motionSrc = resolve(proc, 'PDB-CPX-119152', 'representative_motions')
+if (existsSync(motionSrc)) {
+  cpSync(motionSrc, resolve(here, '..', 'public', 'kir22-motions'), { recursive: true })
+  console.log('synced PDB-CPX-119152 representative motions into public/kir22-motions/')
+}

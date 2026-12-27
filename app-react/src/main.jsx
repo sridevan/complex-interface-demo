@@ -5,6 +5,7 @@ import Landing from './Landing.jsx'
 import ComplexInterfaceApp from './complex/ComplexInterfaceApp.jsx'
 import ConformationalStatesApp from './states/ConformationalStatesApp.jsx'
 import StructuralGroupsApp from './groups/StructuralGroupsApp.jsx'
+import MotionComparison from './motions/MotionComparison.jsx'
 import './styles.css'
 
 function BackLink() {
@@ -51,6 +52,16 @@ function Root() {
     title: 'Kir2.2 potassium channel',
     organism: 'Gallus gallus',
     similarityHash: '#kir22-similarity',
+    grouping: { method: 'Agglomerative hierarchical clustering', linkage: 'Average', nGroups: 3 },
+  }} /></>
+  // PROTOTYPE: '#kir22-groups' with an extended representative comparison (rigid regions and
+  // relative placement, from ICARUS2). Same data, clustering and representatives; only what the
+  // comparison shows differs. Kir2.2 only: the precomputed files exist for no other complex.
+  if (route === '#kir22-motions') return <><BackLink /><StructuralGroupsApp ComparisonView={MotionComparison} config={{
+    basePath: 'kir22-similarity', complexId: 'PDB-CPX-119152',
+    title: 'Kir2.2 potassium channel',
+    organism: 'Gallus gallus',
+    similarityHash: '#kir22-similarity', originalHash: '#kir22-groups',
     grouping: { method: 'Agglomerative hierarchical clustering', linkage: 'Average', nGroups: 3 },
   }} /></>
   // The prototype on the set with the cleanest ground truth: the depositors labelled three

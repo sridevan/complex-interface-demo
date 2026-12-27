@@ -1,0 +1,55 @@
+.mo-extras { display: flow-root; }
+.mo-extras .sg-compare { margin-bottom: 8px; }
+.mo-extras .sg-compare select { font: inherit; font-size: 12.5px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); }
+.mo-role { font-size: 11.5px; color: var(--muted); }
+.mo-nav { margin-left: auto; display: inline-flex; gap: 6px; }
+.mo-nav .sg-compare-back { margin-left: 0; }
+.mo-tabs { display: flex; gap: 2px; margin: 0 0 10px; border-bottom: 1px solid var(--border); }
+.mo-tabs button { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 11px; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.mo-tabs button:hover:not(:disabled) { color: var(--text); }
+.mo-tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.mo-tabs button:disabled { opacity: .5; cursor: not-allowed; }
+.mo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; font-size: 12.5px; }
+.mo-controls label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.mo-controls label.off { color: var(--muted); cursor: not-allowed; }
+.mo-controls input { margin: 0; }
+.mo-seg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mo-lab { font-weight: 600; margin-right: 4px; }
+.mo-seg button { display: inline-flex; align-items: center; font: inherit; font-size: 12.5px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); cursor: pointer; }
+.mo-seg button:hover { border-color: var(--accent); }
+.mo-seg button[aria-checked="true"] { border-color: var(--accent); background: #eaf2fb; font-weight: 600; }
+/* Fills the card, which the grid keeps level with the matrix. */
+.mo-viewer, .mo-wait { flex: 1 1 380px; min-height: 380px; }
+.mo-viewer .viewer { position: absolute; inset: 0; height: auto; }
+.mo-wait { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; border: 1px solid var(--border); border-radius: 8px; }
+.mo-legend { pointer-events: none; }
+.mo-legend .vl-row { font-family: inherit; }
+
+.mo-details { grid-column: 1 / -1; margin-bottom: 0; }
+.mo-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mo-head h2 { margin: 0; }
+.mo-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; }
+.mo-scroll { overflow-x: auto; }
+.mo-tbl { width: 100%; }
+.mo-tbl th { vertical-align: bottom; }
+.mo-tbl th, .mo-tbl td { padding-left: 7px; padding-right: 7px; }
+.mo-tbl td { vertical-align: middle; }
+.mo-tbl tr.on { background: #f2f7fd; }
+.mo-tbl tr.dim, .mo-ex td { color: var(--muted); }
+.mo-pick { display: inline-flex; align-items: center; font: inherit; font-weight: 600; padding: 2px 4px; margin-left: -4px; border: none; border-radius: 5px; background: none; color: inherit; cursor: pointer; white-space: nowrap; }
+.mo-actions { white-space: nowrap; text-align: right; }
+.mo-actions .cs-linkbtn { margin-left: 10px; font-size: 12px; }
+.mo-msg { margin: 10px 0 0; padding: 8px 11px; font-size: 12.5px; line-height: 1.5; background: #f7f8fa; border: 1px solid var(--border); border-radius: 7px; }
+.mo-details > .mo-msg { margin: 0 0 12px; }
+.mo-fact { margin: 10px 0 0; font-size: 13px; line-height: 1.5; }
+.mo-src { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); }
+.mo-tracks h3 { font-size: 12.5px; font-weight: 600; margin: 6px 0 8px; }
+.mo-track { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; align-items: center; margin: 5px 0; font-size: 12px; }
+.mo-track .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mo-bar { position: relative; height: 13px; border-radius: 3px; overflow: hidden; background: repeating-linear-gradient(135deg, #fff 0 3px, #e3e6ea 3px 4px); }
+.mo-bar i { position: absolute; top: 0; bottom: 0; box-shadow: inset -1px 0 0 #fff; }
+.mo-scale > div { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.mo-key { font-size: 11.5px; color: var(--muted); margin: 4px 0 0 40px; }
+.mo-key i { display: inline-block; width: 14px; height: 9px; margin: 0 5px 0 0; border-radius: 2px; }
+.mo-key i.gap { margin-left: 12px; background: repeating-linear-gradient(135deg, #fff 0 3px, #c9ced5 3px 4px); }
+@media (max-width: 980px) { .mo-details { grid-column: 1; } .mo-cols { grid-template-columns: minmax(0, 1fr); } }

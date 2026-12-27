@@ -5,7 +5,7 @@ const BASE = import.meta.env.BASE_URL || '/'
 // The served assembly CIFs are already superposed onto the reference assembly at build time
 // (scripts/build_instance_similarity.py), so the viewer never applies a matrix itself —
 // it just draws each file in the frame it arrives in.
-const cifUrl = (basePath, asm) => `${BASE}${basePath}/assemblies/${asm}.cif`
+export const cifUrl = (basePath, asm) => `${BASE}${basePath}/assemblies/${asm}.cif`
 
 
 // --- natural orientation -----------------------------------------------------------------------
@@ -24,7 +24,7 @@ const cifUrl = (basePath, asm) => `${BASE}${basePath}/assemblies/${asm}.cif`
 // What this deliberately does NOT do is decide which END is up: principal axes are undirected, so
 // membrane-down versus membrane-up is a coin toss that only biology could settle. Signs are fixed
 // to a deterministic rule so the view is at least stable and reproducible, never guessed.
-const caCoords = (cif) => {
+export const caCoords = (cif) => {
   const out = []
   for (const line of cif.split('\n')) {
     if (line.charCodeAt(0) !== 65 /* A */ || !line.startsWith('ATOM')) continue
@@ -71,7 +71,7 @@ function jacobiEigen(A) {
 
 // Rotation taking world coordinates into the view frame: PC1 -> screen y, PC2 -> screen x,
 // PC3 -> screen z (towards the camera, so we look down the thinnest direction).
-function principalRotation(coords) {
+export function principalRotation(coords) {
   const n = coords.length
   if (n < 12) return null
   const c = [0, 0, 0]
@@ -102,7 +102,7 @@ function principalRotation(coords) {
 // so zoomTo then frames the old bounding box: the structure rendered correctly and sat off-centre
 // and clipped, and "Centre view" could not fix it because it fits the same stale extent. Rotating
 // the text means every later calculation, framing included, sees one consistent frame.
-function rotateCif(cif, { R, centre }) {
+export function rotateCif(cif, { R, centre }) {
   const out = []
   for (const line of cif.split('\n')) {
     if (!line.startsWith('ATOM') && !line.startsWith('HETATM')) { out.push(line); continue }
@@ -122,7 +122,7 @@ function rotateCif(cif, { R, centre }) {
 // rendered image, ATP synthase lost its stalk off the bottom edge and ATCase touched the right.
 // Pulling back to 0.82 leaves a consistent margin on every complex without making anything small.
 const FIT = 0.82
-const fit = (v) => { v.zoomTo(); v.zoom(FIT) }
+export const fit = (v) => { v.zoomTo(); v.zoom(FIT) }
 
 // entries: [{ assembly_id, color }] — colour comes from the caller's stable slot assignment, so a
 // structure keeps its colour when others are removed.
