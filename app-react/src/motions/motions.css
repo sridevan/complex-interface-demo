@@ -22,7 +22,7 @@
 .mo-viewer, .mo-wait { flex: 1 1 380px; min-height: 380px; }
 .mo-viewer .viewer { position: absolute; inset: 0; height: auto; }
 .mo-wait { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; border: 1px solid var(--border); border-radius: 8px; }
-.mo-legend { pointer-events: none; }
+.mo-legend { pointer-events: none; max-width: 200px; }
 .mo-legend .vl-row { font-family: inherit; }
 
 .mo-details { grid-column: 1 / -1; margin-bottom: 0; }
@@ -53,3 +53,4 @@
 .mo-key i { display: inline-block; width: 14px; height: 9px; margin: 0 5px 0 0; border-radius: 2px; }
 .mo-key i.gap { margin-left: 12px; background: repeating-linear-gradient(135deg, #fff 0 3px, #c9ced5 3px 4px); }
 @media (max-width: 980px) { .mo-details { grid-column: 1; } .mo-cols { grid-template-columns: minmax(0, 1fr); } }
+.mo-domain { font-size: 11.5px; line-height: 1.35; color: var(--muted); white-space: normal; max-width: 128px; }

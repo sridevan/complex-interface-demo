@@ -11,10 +11,13 @@ import './motions.css'
 // (I, II) is a set of residues, found for one pair. Differences are differences between two
 // experimental structures: nothing here says that anything moved, opened or was activated.
 
-// Regions found for the pair, and the fixed domains, never share a colour or a view. None is a
+// Regions are numbered, never named after a function: coordinates cannot say what a region is. A Pfam
+// domain is attached beside the number when the data script finds enough overlap (see name_region).
+//
+// Regions found for the pair, and those carried over from another pair, never share a colour or a view. None is a
 // structural-group colour. Checked with the dataviz validator on white, all pairs: blue/amber and
 // teal/violet both clear the colour-vision floor; amber is under 3:1, so every use is labelled.
-const COLORS = { automatic: ['#0072B2', '#E69F00'], predefined: ['#00806A', '#7A4FB5'] }
+const COLORS = { automatic: ['#0072B2', '#E69F00'], derived: ['#00806A', '#7A4FB5'] }
 const NEUTRAL = '#c3c9d0'         // the other structure
 const UNASSIGNED = '#6b7480'      // residues of the coloured structure outside every region
 const MIN_TURN = 5                // degrees; below this the turn is "<5°" and no axis is drawn
@@ -23,9 +26,7 @@ const VIEWS = [['global', 'Global superposition'], ['regions', 'Rigid regions'],
                ['placement', 'Relative placement']]
 const T = {
   region: 'Residues that fit the other structure well with one shared superposition. Found by ICARUS2 '
-    + 'separately for each pair of structures. Not necessarily a protein domain.',
-  domain: 'A fixed residue range, the same in all three comparisons: transmembrane 72-191, cytoplasmic '
-    + '192-372. Chosen in advance, not detected by ICARUS2.',
+    + 'separately for each pair of structures and numbered by size. Not necessarily a protein domain.',
   overlay: 'Backbone fit of this region in the global superposition.',
   alone: 'Backbone fit of this region when it is superposed by itself. Much lower than in the overlay '
     + 'means the region keeps its shape but is placed differently.',
@@ -68,7 +69,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
   const [loaded, setLoaded] = useState(null)       // the last complete pair; kept while the next loads
   const [error, setError] = useState(null)
   const [wanted, setWanted] = useState('global')   // the view asked for; a pair may not offer it
-  const [source, setSource] = useState('automatic')
+  const [wantedSource, setSource] = useState('automatic')   // or 'derived'
   const [held, setHeld] = useState(null)
   const [pinned, setPinned] = useState(null)
   const [hovered, setHovered] = useState(null)
@@ -87,10 +88,12 @@ export default function MotionComparison({ basePath, selected, other, others, co
       .catch((e) => { if (!off) setError(String(e)) })
     return () => { off = true }
   }, [a, b, basePath, orientBy])
-  useEffect(() => { setPinned(null); setHovered(null); setIsolated(null); setHeld(null) }, [a, b, source])
+  useEffect(() => { setPinned(null); setHovered(null); setIsolated(null); setHeld(null) }, [a, b, wantedSource])
 
   const ready = loaded && loaded.a === a && loaded.b === b
   const motion = ready && !loaded.motion.failed ? loaded.motion : null
+  const source = motion?.derived ? wantedSource : 'automatic'
+  const donor = motion?.derived?.source_pair.join(' / ')
   const block = motion ? motion[source] : null
   const excluded = motion && source === 'automatic' ? motion.excluded : []
   const canPlace = !!block && Object.keys(block.motions).length > 0
@@ -130,12 +133,15 @@ export default function MotionComparison({ basePath, selected, other, others, co
     return out
   })
   const focusOn = (id) => { setPinned(id); setFocus((f) => ({ seq: f.seq + 1, id })) }
-  const changeSource = (s) => { if (s !== source) setSource(s) }
-
-  const nm = (r) => (source === 'automatic' ? `Region ${r.id}` : r.label)
-  const inText = (r) => (source === 'automatic' ? nm(r) : `the ${r.label.toLowerCase()} domain`)
-  const unit = source === 'automatic' ? 'region' : 'domain'
+  const nm = (r) => `Region ${r.id}`
   const Name = ({ r }) => <><span className="cs-swatch" style={{ background: r.color }} />{nm(r)}</>
+  const pct = (x) => `${Math.round(100 * x)}%`
+  const Domain = ({ r }) => r.name && (
+    <div className="mo-domain">{r.name} <Hint width={310} text={'Overlap with Pfam domains, in PDBe\'s mapping. '
+      + r.domains.map((d) => `${d.name} (${d.accession}, "${d.title}"), residues ${d.first}-${d.last}: holds ${pct(d.of_region)} of the region, `
+        + `and the region covers ${pct(d.of_domain)} of it.`).join(' ')
+      + ` "Part of" is used when less than ${pct(motion.domains.threshold)} of the domain is covered, a cut-off chosen for this page.`} /></div>
+  )
   const row = (r) => ({
     className: [pinned === r.id && 'on', lit && lit !== r.id && 'dim'].filter(Boolean).join(' ') || undefined,
     onMouseEnter: () => setHovered(r.id), onMouseLeave: () => setHovered(null) })
@@ -201,7 +207,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
               const off = k !== 'global' && (!motion || (k === 'placement' && !canPlace))
               return (
                 <button key={k} type="button" role="tab" aria-selected={view === k} disabled={off}
-                        title={off && motion ? 'Needs at least two rigid regions. The predefined domains can be used instead.' : undefined}
+                        title={off && motion ? 'Needs at least two rigid regions. Regions from another pair can be used instead.' : undefined}
                         onClick={() => setWanted(k)}>{label}</button>
               )
             })}
@@ -238,8 +244,8 @@ export default function MotionComparison({ basePath, selected, other, others, co
                           <div key={e.assembly_id} className="vl-row"><span className="cs-swatch" style={{ background: e.color }} />{e.assembly_id}</div>
                         )) : (
                           <>
-                            {regions.map((r) => <div key={r.id} className="vl-row"><Name r={r} />{hold?.id === r.id ? ' (held fixed)' : ''}</div>)}
-                            <div className="vl-row"><span className="cs-swatch" style={{ background: UNASSIGNED }} />{a}, not in a {unit}</div>
+                            {regions.map((r) => <div key={r.id} className="vl-row"><Name r={r} />{r.name ? ` · ${r.name}` : ''}{hold?.id === r.id ? ' (held fixed)' : ''}</div>)}
+                            <div className="vl-row"><span className="cs-swatch" style={{ background: UNASSIGNED }} />{a}, not in a region</div>
                             <div className="vl-row"><span className="cs-swatch" style={{ background: NEUTRAL }} />{b}</div>
                           </>
                         )} />
@@ -249,28 +255,28 @@ export default function MotionComparison({ basePath, selected, other, others, co
       {view !== 'global' && motion && (
         <div className="card mo-details">
           <div className="mo-head">
-            <h2>{view === 'regions' ? (source === 'automatic' ? 'Rigid regions' : 'Predefined domains') : 'Relative placement'}{' '}
-              {source === 'automatic' ? <Hint text={T.region} width={300} /> : <Hint text={T.domain} width={300} />}</h2>
-            <span className="mo-seg" role="radiogroup" aria-label="Regions shown">
-              {[['automatic', 'Rigid regions (ICARUS2)'], ['predefined', 'Predefined domains']].map(([k, l]) => (
-                <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => changeSource(k)}>{l}</button>
+            <h2>{view === 'regions' ? 'Rigid regions' : 'Relative placement'}{' '}
+              <Hint text={T.region} width={300} /></h2>
+            {motion.derived && <span className="mo-seg" role="radiogroup" aria-label="Regions shown">
+              {[['automatic', 'Found for this pair'], ['derived', `Regions from ${donor}`]].map(([k, l]) => (
+                <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => setSource(k)}>{l}</button>
               ))}
-            </span>
+            </span>}
           </div>
-          {source === 'predefined' && (
-            <p className="note">Fixed residue ranges, the same for all three representatives. Not detected by ICARUS2.</p>
+          {source === 'derived' && (
+            <p className="note">The regions ICARUS2 found between {donor}, applied to this pair by residue number. For this pair itself it found one region.</p>
           )}
           {one && (
             <p className="mo-msg">One rigid region was identified. Smaller structural rearrangements may still be present.{' '}
-              <button type="button" className="cs-linkbtn" onClick={() => { changeSource('predefined'); setWanted('placement') }}>
-                Compare predefined domains</button></p>
+              <button type="button" className="cs-linkbtn" onClick={() => { setSource('derived'); setWanted('placement') }}>
+                Compare the regions from {donor}</button></p>
           )}
           <div className="mo-cols">
             <div className="mo-scroll">
               {view === 'regions' ? (
                 <table className="cs-tbl mo-tbl">
                   <thead><tr>
-                    <th>{source === 'automatic' ? 'Region' : 'Domain'}</th><th>Chains</th><th>Residues</th>
+                    <th>Region</th><th>Chains</th><th>Residues</th>
                     <th className="num">Number</th>
                     <th className="num">RMSD in overlay <Hint text={T.overlay} /></th>
                     <th className="num">RMSD fitted alone <Hint text={T.alone} /></th><th />
@@ -280,7 +286,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
                       const d = describeSegments(r.segments, nChains)
                       return (
                         <tr key={r.id} {...row(r)}>
-                          <td>{pick(r)}</td>
+                          <td>{pick(r)}<Domain r={r} /></td>
                           <td>{d.map((x) => <div key={x.ranges} title={x.list}>{x.chains}</div>)}</td>
                           <td>{d.map((x) => <div key={x.ranges}>{x.ranges}</div>)}</td>
                           <td className="num">{r.n}</td>
@@ -314,7 +320,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
                   <tbody>
                     {compared.map((r) => (
                       <tr key={r.id} {...row(r)}>
-                        <td>{pick(r)}</td><td className="num">{deg(r.m.turn)}</td>
+                        <td>{pick(r)}<Domain r={r} /></td><td className="num">{deg(r.m.turn)}</td>
                         <td className="num">{r.m.turn >= MIN_TURN || r.m.axis_to_fourfold < 1 ? A(r.m.axial) : 'n/a'}</td>
                         <td className="num">{A(r.m.shift)}</td>{actions(r)}
                       </tr>
@@ -324,9 +330,9 @@ export default function MotionComparison({ basePath, selected, other, others, co
               )}
               {view === 'placement' && block.separation && (
                 <p className="mo-fact">
-                  With {inText(hold)} superposed, the centre of {inText(compared[0])} is {A(compared[0].m.shift)} apart
+                  With {nm(hold)} superposed, the centre of {nm(compared[0])} is {A(compared[0].m.shift)} apart
                   in the two structures{compared[0].m.axis_to_fourfold < 1 && compared[0].m.shift - compared[0].m.axial < 0.1
-                    ? ', along the four-fold axis' : ''}. The two {unit} centres are {A(block.separation[0])} apart
+                    ? ', along the four-fold axis' : ''}. The two region centres are {A(block.separation[0])} apart
                   in {a} and {A(block.separation[1])} in {b}.
                 </p>
               )}
@@ -340,10 +346,10 @@ export default function MotionComparison({ basePath, selected, other, others, co
                 </p>
               ))}
             </div>
-            <Tracks structure={loaded.sa} partner={loaded.sb} chainPairs={motion.chain_pairs} member={member} regions={regions} nm={nm} unit={unit}
+            <Tracks structure={loaded.sa} partner={loaded.sb} chainPairs={motion.chain_pairs} member={member} regions={regions} nm={nm}
                     lit={lit} onHover={setHovered} onPick={(id) => setPinned(pinned === id ? null : id)} />
           </div>
-          <p className="mo-src">Regions: {source === 'automatic' ? `ICARUS2 v${motion.provenance.version}` : 'fixed residue ranges'}.
+          <p className="mo-src">Regions: ICARUS2 v{motion.provenance.version}{source === 'derived' && `, from ${donor}`}. Domain names: Pfam.
             Fits: Cα least squares on the structures shown.</p>
         </div>
       )}
@@ -353,7 +359,7 @@ export default function MotionComparison({ basePath, selected, other, others, co
 
 // One bar per chain of the coloured structure. Positions are residue numbers, so an unmodelled
 // stretch is a real gap in the bar, distinct from a modelled residue that belongs to no region.
-function Tracks({ structure, partner, chainPairs, member, regions, nm, unit, lit, onHover, onPick }) {
+function Tracks({ structure, partner, chainPairs, member, regions, nm, lit, onHover, onPick }) {
   const chains = Object.entries(structure.chains)
   const num = (k) => parseInt(k, 10)
   const all = chains.flatMap(([, ks]) => ks.map(num))
@@ -372,11 +378,11 @@ function Tracks({ structure, partner, chainPairs, member, regions, nm, unit, lit
     if (r.id === EXCLUDED) return 'excluded, chain assignment uncertain'
     if (r.id) return nm(by[r.id])
     const there = new Set(partner.chains[chainPairs[c]])
-    return there.has(r.from) && there.has(r.to) ? `not in a ${unit}` : `not in a ${unit}, no counterpart modelled in ${partner.id}`
+    return there.has(r.from) && there.has(r.to) ? 'not in a region' : `not in a region, no counterpart modelled in ${partner.id}`
   }
   return (
     <div className="mo-tracks">
-      <h3>{unit === 'region' ? 'Regions' : 'Domains'} along the sequence of {structure.id}</h3>
+      <h3>Regions along the sequence of {structure.id}</h3>
       {chains.map(([c, keys]) => (
         <div key={c} className="mo-track">
           <span className="mono">{chainName(c)}</span>
@@ -392,7 +398,7 @@ function Tracks({ structure, partner, chainPairs, member, regions, nm, unit, lit
         </div>
       ))}
       <div className="mo-track mo-scale"><span /><div><span>{lo}</span><span>{hi}</span></div></div>
-      <p className="mo-key"><i style={{ background: UNASSIGNED }} />not in a {unit} <i className="gap" />not modelled</p>
+      <p className="mo-key"><i style={{ background: UNASSIGNED }} />not in a region <i className="gap" />not modelled</p>
     </div>
   )
 }

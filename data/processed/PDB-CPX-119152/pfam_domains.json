@@ -1,0 +1,24 @@
+{
+ "source": "Pfam, from the PDBe SIFTS mappings",
+ "entries": [
+  "3jyc",
+  "3spc",
+  "3spg"
+ ],
+ "domains": [
+  {
+   "accession": "PF01007",
+   "name": "IRK",
+   "title": "Inward rectifier potassium channel transmembrane domain",
+   "first": 46,
+   "last": 187
+  },
+  {
+   "accession": "PF17655",
+   "name": "IRK_C",
+   "title": "Inward rectifier potassium channel C-terminal domain",
+   "first": 194,
+   "last": 367
+  }
+ ]
+}

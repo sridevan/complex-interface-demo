@@ -19,9 +19,16 @@ alignment slips beside the disordered gap (1 to 3 per chain).
 A region is EXCLUDED when, carried by region I, it lies on the same residues of a neighbouring chain
 instead of its own: the chain label differs, not the position. No motion is written for it.
 
-The PREDEFINED domains are not ICARUS2 output. They are fixed residue ranges, the same for all pairs.
+DERIVED regions. Where ICARUS2 finds a single region, the regions of the pair with the most reliable
+ones (3spg_1 / 3jyc_1) are applied by residue number, so the same two parts can be measured in every
+comparison. They are that pair's result, not an independent definition, and are not written for it.
+
+NAMES. Regions are numbered. A Pfam domain (PDBe SIFTS mapping, cached in pfam_domains.json; refresh
+with --refresh-domains) is attached only when at least 90% of the region lies in Pfam domains. Each
+domain is then given as "X domain" if the region covers at least 90% of its annotated range, else as
+"part of X domain". The cut-off is ours, not Pfam's.
 """
-import argparse, hashlib, json, os
+import argparse, hashlib, json, os, urllib.request
 from itertools import permutations
 import gemmi
 import numpy as np
@@ -30,7 +37,8 @@ CX = "PDB-CPX-119152"
 PAIRS = [("3spg_1", "3spc_1"), ("3spg_1", "3jyc_1"), ("3spc_1", "3jyc_1")]
 GROUP = {"3spg_1": 1, "3spc_1": 2, "3jyc_1": 3}
 ROMAN = ["I", "II", "III", "IV", "V", "VI"]
-DOMAINS = [("TM", "Transmembrane", 72, 191), ("CT", "Cytoplasmic", 192, 372)]
+NAMED = 0.9         # share of the region in domains, and of a domain in the region, to use its name
+SLIVER = 0.1        # a domain holding less of the region than this is not mentioned
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHASE1 = os.path.expanduser("~/Documents/complexes_pairwise_similarity/icarus2_demo_phase1/results/raw")
 
@@ -97,9 +105,41 @@ def segments(keys, order, cm):
     return out
 
 
+def pfam_domains(path, refresh):
+    """Pfam ranges in author numbering; the three entries must agree, or one table would not do."""
+    if refresh or not os.path.exists(path):
+        seen = {}
+        for e in sorted({a[:4] for a in GROUP}):
+            url = f"https://www.ebi.ac.uk/pdbe/api/mappings/pfam/{e}"
+            with urllib.request.urlopen(url, timeout=30) as fh:
+                got = json.load(fh)[e]["Pfam"]
+            seen[e] = sorted((acc, v["name"], v["identifier"], m["start"]["author_residue_number"], m["end"]["author_residue_number"])
+                             for acc, v in got.items() for m in v["mappings"])
+        first = next(iter(seen.values()))
+        assert all(v == first for v in seen.values()) and all(None not in d for d in first), seen
+        with open(path, "w") as fh:
+            json.dump(dict(source="Pfam, from the PDBe SIFTS mappings", entries=sorted(seen),
+                           domains=[dict(accession=a, name=n, title=t, first=i, last=j) for a, n, t, i, j in first]), fh, indent=1)
+    return json.load(open(path))
+
+
+def name_region(keys, domains, n_chains):
+    nums, hits = [int(r) for _, r in keys], []
+    for d in domains:
+        n = sum(d["first"] <= x <= d["last"] for x in nums)
+        if n / len(nums) >= SLIVER:
+            hits.append(dict(d, of_region=round(n / len(nums), 3),
+                             of_domain=round(n / (n_chains * (d["last"] - d["first"] + 1)), 3)))
+    if sum(h["of_region"] for h in hits) < NAMED:
+        return dict(name=None, domains=hits)
+    text = " + ".join(("" if h["of_domain"] >= NAMED else "part of ") + h["name"] + " domain" for h in hits)
+    return dict(name=text, domains=hits)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--icarus-dir", default=PHASE1)
+    ap.add_argument("--refresh-domains", action="store_true", help="fetch the Pfam mapping again")
     a = ap.parse_args()
     src = os.path.join(HERE, "data", "processed", CX)
     out = os.path.join(src, "representative_motions")
@@ -111,7 +151,10 @@ def main():
     ru = lambda c: c.replace("-", "_")                    # PDBe A-2 -> shipped A_2
     f = lambda v, n: [round(float(x), n) + 0.0 for x in np.ravel(v)]
 
-    for p, q in PAIRS:
+    pfam = pfam_domains(os.path.join(src, "pfam_domains.json"), a.refresh_domains)
+
+    def regions(p, q):
+        """ICARUS2's regions of a pair on the shipped files: reliable, excluded, and what goes with them."""
         raw = os.path.join(a.icarus_dir, CX, f"{p}__{q}", "out.json")
         blob = open(raw, "rb").read()
         doc = json.loads(blob)
@@ -137,8 +180,23 @@ def main():
             alt = min((rmsd(app(ref, P), np.array([B[(m[c], r)] for c, r in member[g]]))
                        for m in (dict(zip(C, z)) for z in permutations(C)) if all(m[c] != cm[c] for c in C)))
             (bad if g > 1 and alt < 3.5 and alt < 0.4 * own else good).append((g, own, alt))
-        doms = [(i, lab, [k for k in A if lo <= int(k[1]) <= hi and (cm[k[0]], k[1]) in B]) for i, lab, lo, hi in DOMAINS]
-        autos = [(ROMAN[i], f"Region {ROMAN[i]}", member[g]) for i, (g, _, _) in enumerate(good)]
+        autos = [(ROMAN[i], member[g]) for i, (g, _, _) in enumerate(good)]
+        return dict(blob=blob, doc=doc, cm=cm, fit=fit, member=member, slips=slips, good=good, bad=bad, autos=autos)
+
+    found = {pq: regions(*pq) for pq in PAIRS}
+    most = max(len(v["autos"]) for v in found.values())
+    donor, = [pq for pq, v in found.items() if len(v["autos"]) == most]      # must be unambiguous
+    ranges = []
+    for i, keys in found[donor]["autos"]:
+        per = {c: sorted({int(r) for k, r in keys if k == c}) for c, _ in keys}
+        assert len(per) == 4 and len({tuple(v) for v in per.values()}) == 1  # same residues in every chain
+        ranges.append((i, set(next(iter(per.values())))))
+
+    for p, q in PAIRS:
+        blob, doc, cm, fit, member, slips, good, bad, autos = found[(p, q)].values()
+        A, B = X[p], X[q]
+        derived = None if (p, q) == donor else [
+            (i, [k for k in A if int(k[1]) in rs and (cm[k[0]], k[1]) in B]) for i, rs in ranges]
         # overlay fit over every residue pair US-align's one-body alignment would use, excluded ones aside
         K = [k for g, _, _ in good for k in member[g]]
         P, Q = fit(K)
@@ -152,11 +210,11 @@ def main():
 
             def block(sets):
                 R, T, XX = [], {}, {}
-                for i, lab, keys in sets:
+                for i, keys in sets:
                     ks = keys if fwd else [(cm[c], r) for c, r in keys]
                     P, Q = np.array([S[k] for k in ks]), np.array([F[(m[c], r)] for c, r in ks])
                     T[i], XX[i] = kabsch(P, Q), P
-                    R.append(dict(id=i, label=lab, n=len(ks), rmsd=round(rmsd(app(T[i], P), Q), 2),
+                    R.append(dict(id=i, **name_region(ks, pfam["domains"], len(m)), n=len(ks), rmsd=round(rmsd(app(T[i], P), Q), 2),
                                   rmsd_overlay=round(rmsd(P, Q), 2), matrix=f(T[i][0], 6) + f(T[i][1], 3),
                                   segments=segments(ks, order, m)))
                 M = {}
@@ -192,7 +250,8 @@ def main():
                                 fits="CA least squares on the shipped files, in the page's chain pairing",
                                 script="scripts/build_representative_motions.py", slipped_pairs_omitted=slips),
                 stored_rmsd=hm["rmsd"]["matrix"][ij[0]][ij[1]], overlay=overlay, chain_pairs=m,
-                automatic=block(autos), predefined=block(doms),
+                domains=dict(source=pfam["source"], threshold=NAMED),
+                automatic=block(autos), derived=derived and dict(block(derived), source_pair=list(donor)),
                 excluded=[dict(reason="chain-labelling", own=round(o, 1), neighbour=round(n, 1), gap=gap(sg[0]), segments=sg)
                           for o, n, sg in ex])
             path = os.path.join(out, f"{mob}__{fix}.json")
@@ -200,9 +259,11 @@ def main():
                 json.dump(rec, fh, separators=(",", ":"))
             print(os.path.basename(path), os.path.getsize(path), "bytes | stored", rec["stored_rmsd"], "overlay", overlay, "slips", slips,
                   "| excluded", [(e["own"], e["neighbour"]) for e in rec["excluded"]])
-            for nm in ("automatic", "predefined"):
+            for nm in ("automatic", "derived"):
                 b = rec[nm]
-                print("   ", nm, [(r["id"], r["n"], r["rmsd"], r["rmsd_overlay"], r["segments"][:3 if len(r["segments"]) > 4 else 1]) for r in b["regions"]],
+                if not b:
+                    continue
+                print("   ", nm, [(r["id"], r["name"], [(d["of_region"], d["of_domain"]) for d in r["domains"]], r["n"], r["rmsd"], r["rmsd_overlay"], r["segments"][:3 if len(r["segments"]) > 4 else 1]) for r in b["regions"]],
                       {k: (v["turn"], v["axial"], v["shift"], v["axis_to_fourfold"]) for k, v in b["motions"].items()}, b["separation"])
 
 
